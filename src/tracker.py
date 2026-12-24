@@ -24,19 +24,11 @@ class KalmanBoxTracker:
     def __init__(self, bbox: Tuple[int, int, int, int]) -> None:
         from filterpy.kalman import KalmanFilter
         self.kf = KalmanFilter(dim_x=7, dim_z=4)
-        self.kf.F = np.array([,
- ,
- ,
- ,
- ,
- ,
-            [0, 0, 0, 0, 0, 0, 1]
-        ], dtype=np.float32)
-        self.kf.H = np.array([,
- ,
- ,
-            [0, 0, 0, 1, 0, 0, 0]
-        ], dtype=np.float32)
+        self.kf.F = np.eye(7, dtype=np.float32)
+        self.kf.F[0, 4] = 1.0
+        self.kf.F[1, 5] = 1.0
+        self.kf.F[2, 6] = 1.0
+        self.kf.H = np.eye(4, 7, dtype=np.float32)
         self.kf.R[2:, 2:] *= 10.0
         self.kf.P[4:, 4:] *= 1000.0
         self.kf.P *= 10.0
@@ -117,8 +109,7 @@ class MultiTracker:
     def __init__(self):
         self.trackers: List[KalmanBoxTracker] = []
         self.frame_count = 0
-        self.active_tracks: Dict[int, dict] = {}   # id → metadata
-        # Don't reset KalmanBoxTracker.count - use instance IDs instead
+        self.active_tracks: Dict[int, dict] = {}
         self._id_offset = KalmanBoxTracker.count
 
     def update(self, detections: List[Detection]) -> List[Detection]:
@@ -127,7 +118,6 @@ class MultiTracker:
         dets = np.array([[d.x1, d.y1, d.x2, d.y2] for d in detections], dtype=np.float32) \
                if detections else np.empty((0, 4))
 
-        # Predict all existing tracks
         trks = np.zeros((len(self.trackers), 4))
         to_del = []
         for i, trk in enumerate(self.trackers):
@@ -148,16 +138,13 @@ class MultiTracker:
             trk = KalmanBoxTracker(dets[i])
             self.trackers.append(trk)
 
-        # Remove dead tracks
         self.trackers = [t for t in self.trackers
                          if t.time_since_update <= TRACKER_MAX_AGE]
 
-        # Build result detections
         result = []
         for trk in self.trackers:
             if trk.hit_streak >= TRACKER_MIN_HITS or self.frame_count <= TRACKER_MIN_HITS:
                 state = trk.get_state()
-                # Find matching detection for confidence
                 conf = 0.9
                 for d in detections:
                     if abs(d.cx - trk.center[0]) < 50 and abs(d.cy - trk.center[1]) < 50:
@@ -179,7 +166,6 @@ class MultiTracker:
                     "bbox_height": state[3] - state[1]
                 }
 
-        # Prune active_tracks for deleted trackers
         live_ids = {t.id for t in self.trackers}
         self.active_tracks = {k: v for k, v in self.active_tracks.items() if k in live_ids}
         return result
