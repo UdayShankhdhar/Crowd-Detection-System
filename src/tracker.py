@@ -24,20 +24,18 @@ class KalmanBoxTracker:
     def __init__(self, bbox: Tuple[int, int, int, int]) -> None:
         from filterpy.kalman import KalmanFilter
         self.kf = KalmanFilter(dim_x=7, dim_z=4)
-        self.kf.F = np.array([
-            [1,0,0,0,1,0,0],
-            [0,1,0,0,0,1,0],
-            [0,0,1,0,0,0,1],
-            [0,0,0,1,0,0,0],
-            [0,0,0,0,1,0,0],
-            [0,0,0,0,0,1,0],
-            [0,0,0,0,0,0,1],
+        self.kf.F = np.array([,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
         ], dtype=np.float32)
-        self.kf.H = np.array([
-            [1,0,0,0,0,0,0],
-            [0,1,0,0,0,0,0],
-            [0,0,1,0,0,0,0],
-            [0,0,0,1,0,0,0],
+        self.kf.H = np.array([,
+ ,
+ ,
+ ,
         ], dtype=np.float32)
         self.kf.R[2:, 2:] *= 10.0
         self.kf.P[4:, 4:] *= 1000.0
@@ -61,14 +59,14 @@ class KalmanBoxTracker:
         s = w * h; r = w / float(h) if h else 1.0
         return np.array([[x], [y], [s], [r]], dtype=np.float32)
 
-     def _z_to_bbox(self, z, score=None):
+    def _z_to_bbox(self, z, score=None):
         z = np.asarray(z).flatten()
-        w = np.sqrt(abs(z[2] * z[3]))
-        h = z[2] / w if w else 0
+        s = abs(z[2])
+        w = np.sqrt(s * abs(z[3]))
+        h = s / w if w else 0
         x1 = int(z[0] - w / 2); y1 = int(z[1] - h / 2)
         x2 = int(z[0] + w / 2); y2 = int(z[1] + h / 2)
         return x1, y1, x2, y2
-
 
     def predict(self):
         if self.kf.x[6] + self.kf.x[2] <= 0:
