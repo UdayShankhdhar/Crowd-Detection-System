@@ -11,7 +11,12 @@ import sys
 import threading
 import time
 
-# Check for required dependencies
+# Limit PyTorch / OpenBLAS / OMP thread memory overhead on 512 MB cloud containers
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+
+
 def check_dependencies():
     missing = []
     for pkg, mod in [
@@ -163,7 +168,13 @@ class CrowdSafetyPipeline:
     def _draw_fallback_boxes(self, frame: np.ndarray, detections) -> np.ndarray:
         """Lightweight bounding box renderer used when YOLO detector is not loaded."""
         for det in detections:
-            cv2.rectangle(frame, (int(det.x1), int(det.y1)), (int(det.x2), int(det.y2)), (0, 220, 120), 2)
+            cv2.rectangle(
+                frame,
+                (int(det.x1), int(det.y1)),
+                (int(det.x2), int(det.y2)),
+                (0, 220, 120),
+                2,
+            )
             tid = getattr(det, "track_id", None)
             if tid is not None:
                 cv2.putText(
@@ -265,9 +276,3 @@ class CrowdSafetyPipeline:
                     )
 
                 flow_vectors = self.movement.compute_flow_vectors(tracked, scale=4)
-                behaviors = self.movement.detect_behaviors(tracked, avg_speed)
-
-                anomalies = self.behavior_cls.assess_anomalies(tracked, speeds, flow_vectors)
-                self.digital_twin.update(tracked, speeds, flow_vectors)
-
-                # ── Social distance ────────────────────────────
