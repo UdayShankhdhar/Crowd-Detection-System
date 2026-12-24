@@ -1,12 +1,15 @@
+# CPU-only PyTorch (avoids 3GB+ CUDA GPU downloads on Render)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.0.0
+torchvision>=0.15.0
+
 # Core
-opencv-python>=4.8.0
-numpy>2.0
+opencv-python-headless>=4.8.0
+numpy<2.0
 Pillow>=10.0.0
 
 # AI / Detection
 ultralytics>=8.0.0
-torch>=2.0.0
-torchvision>=0.15.0
 onnxruntime>=1.16.0
 
 # Tracking
@@ -27,7 +30,7 @@ matplotlib>=3.8.0
 seaborn>=0.13.0
 sqlalchemy>=2.0.0
 
-# Audio
+# Audio (Fallback mode runs automatically without pyaudio/pygame)
 pyttsx3>=2.90
 
 # Reporting
@@ -43,6 +46,3 @@ aiohttp>=3.9.0
 
 # Notifications
 twilio>=8.10.0
-
-# Added for Acoustic Detection
-pyaudio>=0.2.14
