@@ -30,12 +30,12 @@ class KalmanBoxTracker:
  ,
  ,
  ,
- ,
+            [0, 0, 0, 0, 0, 0, 1]
         ], dtype=np.float32)
         self.kf.H = np.array([,
  ,
  ,
- ,
+            [0, 0, 0, 1, 0, 0, 0]
         ], dtype=np.float32)
         self.kf.R[2:, 2:] *= 10.0
         self.kf.P[4:, 4:] *= 1000.0
