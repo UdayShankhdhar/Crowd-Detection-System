@@ -7,9 +7,10 @@ import cv2
 import numpy as np
 import time
 import psutil
-from typing import List, Dict, Optional
+from typing import List, Dict
 
-import sys, os
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config.settings import (
     MAX_CAPACITY, ALERT_SAFE, ALERT_WARNING, ALERT_DANGER, ALERT_CRITICAL
@@ -36,7 +37,6 @@ class HUDRenderer:
                         count: int, density: float,
                         risk_score: float, fps: float) -> np.ndarray:
         color = LEVEL_COLORS_BGR[alert_level]
-        # Background bar
         cv2.rectangle(frame, (0, 0), (self.W, 44), (15, 15, 15), -1)
         cv2.rectangle(frame, (0, 0), (self.W, 44), color, 2)
 
@@ -60,7 +60,9 @@ class HUDRenderer:
 
         # Uptime
         uptime = int(time.time() - self._start_time)
-        h_ = uptime // 3600; m_ = (uptime % 3600) // 60; s_ = uptime % 60
+        h_ = uptime // 3600
+        m_ = (uptime % 3600) // 60
+        s_ = uptime % 60
         up_str = f"UP {h_:02d}:{m_:02d}:{s_:02d}"
         cv2.putText(frame, up_str, (self.W - 130, 27), self.FONT, 0.5, (150, 150, 150), 1)
         return frame
@@ -68,15 +70,17 @@ class HUDRenderer:
     # ── Side panel ───────────────────────────────────────────────────────
 
     def draw_side_panel(self, frame: np.ndarray, metrics: dict,
-                         alert_feed: List[dict],
-                         predictions: Dict[int, float]) -> np.ndarray:
+                        alert_feed: List[dict],
+                        predictions: Dict[int, float]) -> np.ndarray:
         panel_w = 240
-        panel_x = self.W - panel_w
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (panel_x, 44), (self.W, self.H), (12, 12, 12), -1)
-        frame = cv2.addWeighted(overlay, 0.82, frame, 0.18, 0)
+        panel_x = max(0, self.W - panel_w)
+        roi = frame[44:self.H, panel_x:self.W]
+        if roi.size > 0:
+            dark = np.full_like(roi, (12, 12, 12))
+            frame[44:self.H, panel_x:self.W] = cv2.addWeighted(dark, 0.82, roi, 0.18, 0)
 
         y = 65
+
         def txt(text, x=panel_x + 8, color=(200, 200, 200), scale=0.48, thick=1):
             nonlocal y
             cv2.putText(frame, text, (x, y), self.FONT, scale, color, thick)
@@ -134,8 +138,8 @@ class HUDRenderer:
             lvl = ev.get("level", "SAFE")
             msg = ev.get("message", "")[:28]
             t = ev.get("time_str", "")
-            txt(f"[{t}] {lvl}", color=alert_colors.get(lvl, (200,200,200)), scale=0.42)
-            txt(f"  {msg}", color=(160,160,160), scale=0.38)
+            txt(f"[{t}] {lvl}", color=alert_colors.get(lvl, (200, 200, 200)), scale=0.42)
+            txt(f"  {msg}", color=(160, 160, 160), scale=0.38)
 
         return frame
 
@@ -144,9 +148,7 @@ class HUDRenderer:
     def draw_risk_gauge(self, frame: np.ndarray, risk_score: float) -> np.ndarray:
         cx, cy = 60, self.H - 60
         radius = 42
-        # Background arc
         cv2.ellipse(frame, (cx, cy), (radius, radius), -90, 0, 180, (40, 40, 40), 8)
-        # Coloured arc
         angle = int(risk_score * 1.8)
         c = (0, 200, 80) if risk_score < 40 else (0, 200, 255) if risk_score < 70 else (0, 0, 230)
         cv2.ellipse(frame, (cx, cy), (radius, radius), -90, 0, angle, c, 8)
@@ -158,39 +160,47 @@ class HUDRenderer:
     # ── Alert banner ─────────────────────────────────────────────────────
 
     def draw_alert_banner(self, frame: np.ndarray, alert_level: str,
-                           message: str) -> np.ndarray:
+                          message: str) -> np.ndarray:
         if alert_level == ALERT_SAFE:
             return frame
         color = LEVEL_COLORS_BGR[alert_level]
         bh = 40
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (0, self.H - bh - 10), (self.W - 250, self.H - 10), color, -1)
-        frame = cv2.addWeighted(overlay, 0.85, frame, 0.15, 0)
+        y1 = max(0, self.H - bh - 10)
+        y2 = max(y1 + 1, self.H - 10)
+        x2 = max(1, self.W - 250)
+        roi = frame[y1:y2, 0:x2]
+        if roi.size > 0:
+            banner = np.full_like(roi, color)
+            frame[y1:y2, 0:x2] = cv2.addWeighted(banner, 0.85, roi, 0.15, 0)
         cv2.putText(frame, message[:80], (10, self.H - 22), self.FONT, 0.55, (0, 0, 0), 2)
         return frame
 
     # ── Trajectory drawing ───────────────────────────────────────────────
 
     def draw_trajectories(self, frame: np.ndarray,
-                           trajectories: Dict[int, list]) -> np.ndarray:
+                          trajectories: Dict[int, list]) -> np.ndarray:
         for tid, traj in trajectories.items():
             if len(traj) < 2:
                 continue
-            color = tuple((int(c) for c in np.array([
-                (tid * 67 % 256), (tid * 131 % 256), (tid * 211 % 256)
-            ])))
+            color = (
+                int((tid * 67) % 256),
+                int((tid * 131) % 256),
+                int((tid * 211) % 256),
+            )
             for i in range(1, len(traj)):
                 alpha = i / len(traj)
                 c_ = tuple(int(x * alpha) for x in color)
-                cv2.line(frame, traj[i-1], traj[i], c_, 1)
+                pt1 = (int(traj[i - 1][0]), int(traj[i - 1][1]))
+                pt2 = (int(traj[i][0]), int(traj[i][1]))
+                cv2.line(frame, pt1, pt2, c_, 1)
         return frame
 
     # ── Lost child highlight ──────────────────────────────────────────────
 
     def draw_lost_child_alerts(self, frame: np.ndarray, lost_children) -> np.ndarray:
         for det in lost_children:
-            cv2.rectangle(frame, (det.x1, det.y1), (det.x2, det.y2), (0, 165, 255), 3)
-            cv2.putText(frame, "⚠ LOST CHILD?", (det.x1, det.y1 - 8),
+            cv2.rectangle(frame, (int(det.x1), int(det.y1)), (int(det.x2), int(det.y2)), (0, 165, 255), 3)
+            cv2.putText(frame, "⚠ LOST CHILD?", (int(det.x1), int(det.y1) - 8),
                         self.FONT, 0.6, (0, 165, 255), 2)
         return frame
 
@@ -204,5 +214,5 @@ class HUDRenderer:
             cpu = mem = 0
         y = self.H - 18
         cv2.putText(frame, f"CPU {cpu:.0f}%  MEM {mem:.0f}%  FPS {fps:.1f}",
-                    (self.W - 248, 250), self.FONT, 0.38, (100, 100, 100), 1)
+                    (max(0, self.W - 232), y), self.FONT, 0.38, (150, 150, 150), 1)
         return frame
