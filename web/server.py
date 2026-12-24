@@ -203,7 +203,7 @@ def index(request: Request):
 @app.get("/mobile")
 def mobile_index(request: Request):
     """Mobile Command Center interface."""
-    return templates.TemplateResponse("mobile.html", {"request": request})
+    return templates.TemplateResponse(request , "mobile.html")
 
 
 @app.on_event("startup")
